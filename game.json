@@ -1,0 +1,60 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
+  "title": "Scopa",
+  "description": "Capture cards by matching or adding up their values and sweep the table in Scopa, the classic Italian card game. Free to play in your browser.",
+  "about": "Scopa is the most popular card game in Italy, played with a 40-card Italian deck in the suits of Coins, Cups, Swords and Clubs. Each player holds three cards and four cards lie face up on the table. On your turn you play one card: if a table card has the same value you must take it, otherwise you can take any group of table cards whose values add up to your card.\n\nClearing the whole table is called a scopa, the sweep that gives the game its name, and is worth an extra point. At the end of each round points go to whoever took the most cards, the most Coins, the Seven of Coins and the best primiera, a score based on your highest card in each suit.\n\nPlay against the computer to 11 or 21 points. Values run from 1 to 7, then Jack 8, Knight 9 and King 10.",
+  "howToPlay": "Tap a card in your hand to play it. If it matches a table card you take that card; if it equals the sum of several table cards you can take them all, and when there are several options you choose which cards to take. If you cannot capture, the card stays on the table. Points are scored at the end of each round; the first to reach the target score wins.",
+  "controls": [
+    {
+      "input": "Click / Tap",
+      "action": "Play a card, then choose what to take"
+    },
+    {
+      "input": "1 – 3",
+      "action": "Play a card from your hand"
+    },
+    {
+      "input": "Esc / P",
+      "action": "Pause"
+    }
+  ],
+  "tips": [
+    "Do not leave cards on the table that add up to 10 or less: your opponent could sweep them.",
+    "Keep an eye on the Sevens, especially the Seven of Coins, which is worth a point by itself.",
+    "When you can choose, take the capture with more Coins and Sevens.",
+    "Count the cards already played to guess what your opponent can still capture."
+  ],
+  "faq": [
+    {
+      "question": "Is Scopa free to play?",
+      "answer": "Yes. Scopa is free and runs in your browser, with no download or sign-up."
+    },
+    {
+      "question": "Can I play Scopa on a phone or tablet?",
+      "answer": "Yes. Tap your cards to play them and tap the table cards to choose a capture. The table adapts to portrait and landscape."
+    },
+    {
+      "question": "How does the primiera work?",
+      "answer": "Each player picks their best card in every suit, using special values: Seven 21, Six 18, Ace 16, Five 15, Four 14, Three 13, Two 12 and face cards 10. The higher total wins the point."
+    }
+  ],
+  "category": "Card",
+  "tags": [
+    "scopa",
+    "italian cards",
+    "card game",
+    "classic",
+    "traditional"
+  ],
+  "author": "PewPlay",
+  "playMode": "SinglePlayer",
+  "orientation": "any",
+  "cover": "cover.png",
+  "screenshots": [
+    "screenshots/1.png",
+    "screenshots/2.png",
+    "screenshots/3.png"
+  ],
+  "added": "2026-11-26",
+  "draft": false
+}
