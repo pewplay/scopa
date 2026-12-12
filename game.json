@@ -1,21 +1,25 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Scopa",
-  "description": "Capture cards by matching or adding up their values and sweep the table in Scopa, the classic Italian card game. Free to play in your browser.",
-  "about": "Scopa is the most popular card game in Italy, played with a 40-card Italian deck in the suits of Coins, Cups, Swords and Clubs. Each player holds three cards and four cards lie face up on the table. On your turn you play one card: if a table card has the same value you must take it, otherwise you can take any group of table cards whose values add up to your card.\n\nClearing the whole table is called a scopa, the sweep that gives the game its name, and is worth an extra point. At the end of each round points go to whoever took the most cards, the most Coins, the Seven of Coins and the best primiera, a score based on your highest card in each suit.\n\nPlay against the computer to 11 or 21 points. Values run from 1 to 7, then Jack 8, Knight 9 and King 10.",
-  "howToPlay": "Tap a card in your hand to play it. If it matches a table card you take that card; if it equals the sum of several table cards you can take them all, and when there are several options you choose which cards to take. If you cannot capture, the card stays on the table. Points are scored at the end of each round; the first to reach the target score wins.",
+  "description": "Match or add up card values to capture and sweep the table in Scopa, the classic Italian card game. Play the computer or a friend online, free.",
+  "about": "Scopa is the classic Italian card game for two, played with a 40-card Italian deck of coins, cups, swords and clubs. Play a card from your hand to take a table card of the same value, or a group of cards that add up to it. Clear the whole table and you score a scopa.\n\nAt the end of each round you earn points for the most cards, the most coins, the seven of coins (the settebello) and the best primiera, plus one point for every scopa. The first player to 11 (or 21) wins the match. Every card is drawn in a clean Italian style, and the table follows the light or dark theme of the site.\n\nPlay against the computer on Easy or Normal, or go online: create a match and share the code with a friend, or join a quick match with someone who is waiting. There is no chat, just cards.",
+  "howToPlay": "On your turn tap a card from your hand. If a table card has the same value you must take it; otherwise you can take table cards that add up to your card. When more than one capture is possible, tap the table cards you want. Clearing the table is a scopa. Points go to most cards, most coins, the seven of coins and the best primiera, plus every scopa. First to 11 wins.",
   "controls": [
     {
-      "input": "Click / Tap",
-      "action": "Play a card, then choose what to take"
+      "input": "Tap / click a card",
+      "action": "Play it from your hand"
     },
     {
-      "input": "1 – 3",
-      "action": "Play a card from your hand"
+      "input": "Tap the table cards",
+      "action": "Choose what to take when there are several options"
+    },
+    {
+      "input": "1 2 3",
+      "action": "Play the first, second or third card"
     },
     {
       "input": "Esc / P",
-      "action": "Pause"
+      "action": "Pause (not in online matches)"
     }
   ],
   "tips": [
@@ -36,6 +40,10 @@
     {
       "question": "How does the primiera work?",
       "answer": "Each player picks their best card in every suit, using special values: Seven 21, Six 18, Ace 16, Five 15, Four 14, Three 13, Two 12 and face cards 10. The higher total wins the point."
+    },
+    {
+      "question": "Can I play Scopa online with a friend?",
+      "answer": "Yes. Choose Play online, then create a match and share the six-letter code, join with a friend's code, or pick Quick match to play someone who is waiting. There is no chat."
     }
   ],
   "category": "Card",
@@ -44,10 +52,11 @@
     "italian cards",
     "card game",
     "classic",
-    "traditional"
+    "traditional",
+    "multiplayer"
   ],
   "author": "PewPlay",
-  "playMode": "SinglePlayer",
+  "playMode": "Both",
   "orientation": "any",
   "cover": "cover.png",
   "screenshots": [

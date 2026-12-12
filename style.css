@@ -6,8 +6,8 @@ html, body {
   height: 100%;
   height: 100dvh; /* telefoni: altezza reale senza la barra del browser */
   overflow: hidden;
-  background: var(--bg, #0b0d17);
-  color: #fff;
+  background: var(--pp-bg, #0a0a0f);
+  color: var(--pp-text, #f2f2f7);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   touch-action: none;
   -webkit-user-select: none;
@@ -145,3 +145,21 @@ html, body {
   .overlay-content p { font-size: 12px; line-height: 1.4; }
   .btn { min-height: 44px; }
 }
+
+/* ── SCOPA: interfaccia comune PewPlay ───────────── */
+.icon-btn {
+  border-radius: 12px; border: 1px solid var(--pp-border);
+  background: color-mix(in srgb, var(--pp-panel) 90%, transparent); color: var(--pp-text);
+}
+.icon-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--pp-accent) 60%, transparent); outline-offset: 3px; }
+.pp-start, #panel { z-index: 8; }
+.pp-mode .pp-seg + .pp-seg { margin-top: -2px; }
+.score { width: 100%; border-collapse: collapse; font-size: 14px; }
+.score th, .score td { padding: 7px 6px; border-bottom: 1px solid var(--pp-border); }
+.score th { text-align: left; font-weight: 600; color: var(--pp-text-2); }
+.score td { text-align: center; width: 26%; font-weight: 700; font-variant-numeric: tabular-nums; }
+.score thead td { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--pp-text-3); }
+.score td.win { color: var(--pp-accent); font-weight: 900; }
+:root[data-theme="dark"] .score td.win { color: #a78bfa; }
+.score tfoot th, .score tfoot td { border-bottom: 0; color: var(--pp-text); font-weight: 800; }
+@media (max-height: 460px) { .score th, .score td { padding: 4px 6px; font-size: 13px; } }
