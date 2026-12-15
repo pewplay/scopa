@@ -1,2 +1,25 @@
-# scopa
-Capture cards by matching or adding up their values and sweep the table in Scopa, the classic Italian card game. Free to play in your browser.
+# Scopa
+
+▶ **[Play Scopa on PewPlay](https://www.pewplay.com/scopa/)** — free, in your browser, no download.
+
+Match or add up card values to capture and sweep the table in Scopa, the classic Italian card game. Play the computer or a friend online, free.
+
+## How to play
+
+On your turn tap a card from your hand. If a table card has the same value you must take it; otherwise you can take table cards that add up to your card. When more than one capture is possible, tap the table cards you want. Clearing the table is a scopa. Points go to most cards, most coins, the seven of coins and the best primiera, plus every scopa. First to 11 wins.
+
+| Input | Action |
+|---|---|
+| Tap / click a card | Play it from your hand |
+| Tap the table cards | Choose what to take when there are several options |
+| 1 2 3 | Play the first, second or third card |
+| Esc / P | Pause (not in online matches) |
+
+## Run it locally
+
+No build step: open `index.html` in a browser, or serve the folder with any static server.
+
+## License
+
+Made by [PewPlay](https://www.pewplay.com). Code under [MIT](LICENSE), artwork, sounds and texts under [CC BY 4.0](LICENSE-ASSETS).
+You can reuse it, also commercially, as long as you credit PewPlay: see [CREDITS.md](CREDITS.md).

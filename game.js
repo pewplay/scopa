@@ -1,11 +1,10 @@
 // ================================================================
 //  SCOPA — PewPlay
-//  @bg #123d2c
-//  @accent #e8b923
-//  @files itcards.js
-//  Due giocatori (tu contro il computer), mazzo da 40 carte.
-//  Presa obbligatoria della carta uguale, prese per somma, scope,
-//  punteggio: carte, denari, settebello, primiera. Si gioca a 11.
+//  Due giocatori, mazzo da 40 carte italiane. Presa obbligatoria della carta uguale,
+//  prese per somma, scope; punteggio: carte, denari, settebello, primiera.
+//  Contro il computer o online (modulo comune multiplayer/: l'host fa da arbitro).
+//  Il kit (kit.js) resta per canvas, loop, audio ed effetti; menu, pausa e fine
+//  partita usano l'interfaccia comune PewPlay (ui/), con tema chiaro/scuro del sito.
 // ================================================================
 (function () {
   'use strict';
@@ -15,11 +14,29 @@
   const GAME_ID = 'scopa';
   const LEVELS = ['Easy', 'Normal'];
   const PRIM = { 7: 21, 6: 18, 1: 16, 5: 15, 4: 14, 3: 13, 2: 12, 8: 10, 9: 10, 10: 10 };
+  const HEARTBEAT = 2000, WAIT_AFTER = 9000, GIVE_UP_AFTER = 30000;
 
-  let level = 1, target = 11;
-  let deck, table, hands, caught, scope, totals, lastTaker, turn, dealer, phase, choose, anims, wait, summary, aiNext, log;
-  let btns = [];
+  // ── tema (segue il sito) ──
+  const THEMES = {
+    dark: { felt0: '#1d6b4b', felt1: '#0c2f21', text: '#f2f2f7', muted: 'rgba(242,242,247,.72)', hint: '#ffe9a8', count: 'rgba(255,255,255,.75)' },
+    light: { felt0: '#3aa274', felt1: '#1f7a53', text: '#ffffff', muted: 'rgba(255,255,255,.85)', hint: '#fff3c4', count: 'rgba(255,255,255,.9)' },
+  };
+  let COL = THEMES.dark;
+  const applyTheme = () => { COL = THEMES[(window.PewPlayTheme && PewPlayTheme.get()) || 'dark'] || THEMES.dark; };
+  applyTheme();
+  window.addEventListener('pewplay-theme', applyTheme);
+
+  let level = 1, target = 11, mode = 'cpu';
+  let deck, table, hands, caught, scope, totals, lastTaker, turn, dealer, phase, choose, anims, wait, summary, log;
   let roundId = 0;
+  let deckCount = 0;            // ospite online: quante carte restano (il mazzo vero lo ha l'host)
+  let room = null, net = null;
+
+  // ── DOM ─────────────────────────────────────────
+  const $ = id => document.getElementById(id);
+  const startEl = $('start'), panel = $('panel'), pTitle = $('p-title'), pText = $('p-text'), pBody = $('p-body');
+  const pPrimary = $('p-primary'), pSecondary = $('p-secondary'), recordEl = $('record');
+  let panelActions = {};
 
   // ── REGOLE ──────────────────────────────────────
   function captures(card, tab) {
@@ -35,16 +52,20 @@
     return out;
   }
   const isSette = c => c.v === 7 && c.s === 0;
+  const same = (a, b) => a.v === b.v && a.s === b.s;
+  const names = () => (mode === 'online' ? ['You', 'Rival'] : ['You', 'Computer']);
 
   function newRound() {
     roundId++;
     deck = PP.shuffle(IC.deck());
-    hands = [[], []]; caught = [[], []]; scope = [0, 0]; lastTaker = -1;
+    hands = [[], []]; caught = [[], []]; scope = [0, 0]; lastTaker = -1; table = null;
     do { if (table) deck.push(...table); PP.shuffle(deck); table = deck.splice(0, 4); } while (table.filter(c => c.v === 10).length >= 3);
     dealHands();
     turn = 1 - dealer; // gioca prima chi non ha distribuito
-    phase = 'play'; choose = null; summary = null; wait = 0.5;
+    phase = 'play'; choose = null; summary = null; wait = 0.5; log = '';
     sfx.noise(0.3, 0.12, 3000);
+    hidePanel();
+    broadcast();
   }
   function dealHands() { for (let i = 0; i < 3; i++) for (const p of [1 - dealer, dealer]) hands[p].push(deck.pop()); }
 
@@ -55,19 +76,18 @@
 
   function play(p, card, take) {
     hands[p].splice(hands[p].indexOf(card), 1);
-    const fromY = p === 0 ? PP.H * 0.85 : PP.H * 0.1;
-    anims.push({ card, x0: PP.W / 2, y0: fromY, t: 0 });
+    anims.push({ card, from: p, t: 0 });
+    const who = names()[p];
     if (take && take.length) {
       table = table.filter(t => !take.includes(t));
       caught[p].push(card, ...take);
       lastTaker = p;
       const isScopa = table.length === 0 && !(deck.length === 0 && !hands[0].length && !hands[1].length);
-      if (isScopa) { scope[p]++; log = `${p === 0 ? 'You' : 'Computer'}: SCOPA!`; PP.burst(PP.W / 2, PP.H / 2, ['#e8b923', '#fff', '#c0392b'], 40, 360, 5, 1.1, 200); sfx.chord([523, 784, 1047, 1319], 0.3, 'triangle', 0.15, 0.06); PP.shake = 6; }
-      else { log = `${p === 0 ? 'You' : 'Computer'} took ${take.length + 1} cards`; sfx.chord([660, 880], 0.12, 'triangle', 0.12, 0.05); }
-      for (const t of take) PP.burst(PP.W / 2, PP.H * 0.47, [IC.SUIT_COL[t.s], '#fff'], 6, 150, 3, 0.5, 0);
+      if (isScopa) { scope[p]++; log = `${who}: SCOPA!`; celebrate(); }
+      else { log = `${who} took ${take.length + 1} cards`; sfx.chord([660, 880], 0.12, 'triangle', 0.12, 0.05); }
     } else {
       table.push(card);
-      log = `${p === 0 ? 'You' : 'Computer'} played a ${card.v}`;
+      log = `${who} played a ${card.v}`;
       sfx.tone(440, 0.06, 'triangle', 0.1);
     }
     turn = 1 - p; choose = null;
@@ -75,6 +95,11 @@
       if (deck.length) { wait = 0.8; phase = 'redeal'; }
       else { wait = 1; phase = 'end'; }
     } else wait = p === 0 ? 0.8 : 0.3;
+    broadcast({ p, card, take: take || [] });
+  }
+  function celebrate() {
+    PP.burst(PP.W / 2, PP.H / 2, ['#e8b923', '#fff', '#c0392b'], 40, 360, 5, 1.1, 200);
+    sfx.chord([523, 784, 1047, 1319], 0.3, 'triangle', 0.15, 0.06); PP.shake = 6;
   }
 
   // ── PUNTEGGIO ───────────────────────────────────
@@ -96,43 +121,35 @@
     rows.push(['Scope', `${scope[0]}`, `${scope[1]}`, -2]);
     pts[0] += scope[0]; pts[1] += scope[1];
     totals[0] += pts[0]; totals[1] += pts[1];
-    summary = { rows, pts };
-    phase = 'summary';
     const over = (totals[0] >= target || totals[1] >= target) && totals[0] !== totals[1];
-    if (over) {
-      const youWin = totals[0] > totals[1];
+    summary = { rows, pts, over };
+    phase = 'summary';
+    if (over && mode === 'cpu') {
       const st = store.get('stats', { w: 0, l: 0 });
-      if (youWin) st.w++; else st.l++;
+      if (totals[0] > totals[1]) st.w++; else st.l++;
       store.set('stats', st);
-      const id = roundId;
-      setTimeout(() => {
-        if (PP.state !== 'playing' || id !== roundId) return;
-        if (youWin) sfx.win(); else sfx.lose();
-        PP.game.overDelay = 0;
-        PP.over(youWin ? 'You win!' : 'Computer wins', `Final score ${totals[0]} – ${totals[1]}\nGames won: ${st.w} · lost: ${st.l}`);
-      }, 2200);
     }
+    broadcast();
+    showSummary();
   }
 
-  // ── IA ──────────────────────────────────────────
+  // ── COMPUTER ────────────────────────────────────
   function aiPick() {
     const hand = hands[1];
     let best = null, bv = -Infinity;
     for (const card of hand) {
       const opts = captures(card, table);
-      const choices = opts.length ? opts : [null];
-      for (const take of choices) {
+      for (const take of (opts.length ? opts : [null])) {
         let v = 0;
         const rest = take ? table.filter(t => !take.includes(t)) : table.concat([card]);
         if (take) {
           const got = take.concat([card]);
           v += got.length * 1.2 + got.filter(c => c.s === 0).length * 1.5 + got.filter(c => c.v === 7).length * 2.5 + (got.some(isSette) ? 10 : 0);
-          if (!rest.length) v += 12; // scopa
+          if (!rest.length) v += 12;
         } else {
           v -= (card.s === 0 ? 1.5 : 0) + (card.v === 7 ? 3 : 0) + (isSette(card) ? 10 : 0);
           v -= card.v * 0.05;
         }
-        // rischio di regalare una scopa
         const sum = rest.reduce((a, c) => a + c.v, 0);
         if (rest.length && sum <= 10) v -= level === 1 ? 6 : 2;
         if (level === 0) v += Math.random() * 6;
@@ -145,16 +162,18 @@
   function update(dt) {
     for (const a of anims) a.t += dt * 3.5;
     anims = anims.filter(a => a.t < 1);
+    if (mode === 'online') { netTick(); if (!net || !net.host) return; }
     if (wait > 0) { wait -= dt; return; }
-    if (phase === 'redeal') { dealHands(); phase = 'play'; wait = 0.4; sfx.noise(0.2, 0.1, 3000); log = `${deck.length} cards left in the deck`; return; }
+    if (net && net.queued) { const d = net.queued; net.queued = null; onMove(d); return; }
+    if (phase === 'redeal') { dealHands(); phase = 'play'; wait = 0.4; sfx.noise(0.2, 0.1, 3000); log = `${deck.length} cards left in the deck`; broadcast(); return; }
     if (phase === 'end') { endRound(); return; }
-    if (phase === 'play' && turn === 1) { const m = aiPick(); if (m) play(1, m.card, m.take); }
+    if (phase === 'play' && turn === 1 && mode === 'cpu') { const m = aiPick(); if (m) play(1, m.card, m.take); }
   }
 
   // ── DISEGNO ─────────────────────────────────────
   function geo() {
     const W = PP.W, H = PP.H;
-    const cw = clamp(Math.min(W / 6.2, H / 6.2), 50, 118), ch = cw * 1.62;
+    const cw = clamp(Math.min(W / (W < H ? 5 : 6.2), H / (H < 520 ? 7.4 : 6.2)), 46, 118), ch = cw * 1.62;
     const oppH = ch * 0.62;
     return { cw, ch, handY: H - ch - 14, oppY: 62, oppH, tableY: Math.max(62 + oppH + 20, (62 + oppH + H - ch - 40) / 2 - ch / 2) };
   }
@@ -167,8 +186,7 @@
       const r = Math.floor(i / perRow), inRow = Math.min(perRow, n - r * perRow), k = i - r * perRow;
       const step = Math.min(g.cw + 10, (W - 20 - g.cw) / Math.max(1, inRow - 1));
       const x0 = W / 2 - ((inRow - 1) * step + g.cw) / 2;
-      const y = g.tableY - (rows - 1) * g.ch * 0.33 + r * g.ch * 0.66;
-      out.push({ x: x0 + k * step, y });
+      out.push({ x: x0 + k * step, y: g.tableY - (rows - 1) * g.ch * 0.33 + r * g.ch * 0.66 });
     }
     return out;
   }
@@ -180,72 +198,59 @@
 
   function draw(ctx, W, H) {
     const bg = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, Math.max(W, H) * 0.75);
-    bg.addColorStop(0, '#1f6b4c'); bg.addColorStop(1, '#0a2a1d');
+    bg.addColorStop(0, COL.felt0); bg.addColorStop(1, COL.felt1);
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    if (!totals) return;
+    if (!totals || !table) return;
     const g = geo();
-    // computer
     const ow = g.cw * 0.62;
-    hands[1].forEach((_, i) => IC.back(ctx, PP.W / 2 - (hands[1].length * (ow + 8) - 8) / 2 + i * (ow + 8), g.oppY, ow, g.oppH));
-    // mazzo, in alto a destra sotto i pulsanti
-    if (deck.length) { const dx = PP.W - ow - 14, dy = g.oppY; for (let k = 0; k < Math.min(4, Math.ceil(deck.length / 8)); k++) IC.back(ctx, dx - k * 2, dy - k * 2, ow, g.oppH); PP.text(`${deck.length}`, dx + ow / 2, dy + g.oppH + 12, 12, 'rgba(255,255,255,.7)', 'center', 700); }
-    // tavolo
+    const oppN = hands[1].length;
+    for (let i = 0; i < oppN; i++) IC.back(ctx, W / 2 - (oppN * (ow + 8) - 8) / 2 + i * (ow + 8), g.oppY, ow, g.oppH);
+    const left = mode === 'online' && net && !net.host ? deckCount : deck.length;
+    if (left) {
+      const dx = W - ow - 14, dy = g.oppY + 46;
+      for (let k = 0; k < Math.min(4, Math.ceil(left / 8)); k++) IC.back(ctx, dx - k * 2, dy - k * 2, ow, g.oppH);
+      PP.text(`${left}`, dx + ow / 2, dy + g.oppH + 12, 12, COL.count, 'center', 700);
+    }
     const tp = tablePositions(table.length, g);
     const opts = choose ? choose.opts : null;
-    table.forEach((c, i) => {
-      const hl = opts && opts.some(o => o.includes(c)) ? 'take' : null;
-      IC.face(ctx, tp[i].x, tp[i].y, g.cw, g.ch, c, hl);
-    });
-    for (const a of anims) { const t = PP.easeOut(Math.min(1, a.t)); ctx.globalAlpha = 1 - t * 0.3; IC.face(ctx, PP.lerp(a.x0 - g.cw / 2, W / 2 - g.cw / 2, t), PP.lerp(a.y0 - g.ch / 2, g.tableY, t), g.cw, g.ch, a.card); ctx.globalAlpha = 1; }
-    // mano del giocatore
+    table.forEach((c, i) => IC.face(ctx, tp[i].x, tp[i].y, g.cw, g.ch, c, opts && opts.some(o => o.includes(c)) ? 'take' : null));
+    for (const a of anims) {
+      const t = PP.easeOut(Math.min(1, a.t));
+      const y0 = a.from === 0 ? H * 0.85 : H * 0.1;
+      ctx.globalAlpha = 1 - t * 0.3;
+      IC.face(ctx, PP.lerp(W / 2 - g.cw / 2, W / 2 - g.cw / 2, t), PP.lerp(y0 - g.ch / 2, g.tableY, t), g.cw, g.ch, a.card);
+      ctx.globalAlpha = 1;
+    }
     const hp = handPositions(hands[0].length, g, g.handY);
-    const myTurn = phase === 'play' && turn === 0 && wait <= 0;
-    hands[0].forEach((c, i) => { const sel = choose && choose.card === c; IC.face(ctx, hp[i].x, hp[i].y - (sel ? 16 : 0), g.cw, g.ch, c, sel ? 'sel' : null); });
+    hands[0].forEach((c, i) => { const sel = choose && same(choose.card, c); IC.face(ctx, hp[i].x, hp[i].y - (sel ? 16 : 0), g.cw, g.ch, c, sel ? 'sel' : null); });
     PP.drawFx();
-    // punteggio
-    PP.text(`You ${totals[0]} · CPU ${totals[1]}`, 14, 24, 16, '#fff', 'left', 800);
-    PP.text(`to ${target} · cards ${caught[0].length}/${caught[1].length} · scope ${scope[0]}/${scope[1]}`, 14, 44, 11, 'rgba(255,255,255,.65)', 'left', 600);
-    const status = summary ? '' : choose ? 'Tap the table cards you want to take' : myTurn ? 'Your turn — play a card' : phase === 'play' ? 'Computer is playing…' : log;
-    PP.text(status || log, W / 2, g.handY - 30, 14, '#ffe9a8', 'center', 700);
-    if (log && status !== log && !summary) PP.text(log, W / 2, Math.min(g.handY - 52, g.tableY + g.ch + 22 + (table.length > 8 ? g.ch * 0.33 : 0)), 13, 'rgba(255,255,255,.75)', 'center', 600);
-
-    btns = [];
-    if (summary) drawSummary(ctx, W, H);
-  }
-
-  function drawSummary(ctx, W, H) {
-    const w = Math.min(380, W - 24), h = 350, x = W / 2 - w / 2, y = H / 2 - h / 2;
-    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, W, H);
-    PP.rr(x, y, w, h, 20); ctx.fillStyle = '#fffaf0'; ctx.fill();
-    PP.text('Round score', W / 2, y + 30, 20, '#1d3a2c', 'center', 900);
-    PP.text('You', x + w * 0.62, y + 62, 13, '#666', 'center', 800); PP.text('CPU', x + w * 0.85, y + 62, 13, '#666', 'center', 800);
-    summary.rows.forEach((r, i) => {
-      const ry = y + 92 + i * 30;
-      PP.text(r[0], x + 20, ry, 15, '#1d3a2c', 'left', 700);
-      PP.text(r[1], x + w * 0.62, ry, 15, r[3] === 0 ? '#1f9a5a' : '#333', 'center', r[3] === 0 ? 900 : 600);
-      PP.text(r[2], x + w * 0.85, ry, 15, r[3] === 1 ? '#c0392b' : '#333', 'center', r[3] === 1 ? 900 : 600);
-    });
-    PP.text(`This round: you +${summary.pts[0]} · CPU +${summary.pts[1]}`, W / 2, y + h - 84, 15, '#1d3a2c', 'center', 800);
-    const over = (totals[0] >= target || totals[1] >= target) && totals[0] !== totals[1];
-    if (!over) {
-      const b = { n: 'next', x: W / 2 - 80, y: y + h - 54, w: 160, h: 44 };
-      btns.push(b);
-      PP.rr(b.x, b.y, b.w, b.h, 12); ctx.fillStyle = '#e8b923'; ctx.fill();
-      PP.text('Next round', W / 2, b.y + 23, 16, '#1d3a2c', 'center', 800);
-    } else PP.text(`Total ${totals[0]} – ${totals[1]}`, W / 2, y + h - 32, 16, '#1d3a2c', 'center', 900);
+    const nm = names();
+    PP.text(`${nm[0]} ${totals[0]} · ${nm[1]} ${totals[1]}`, 14, 24, 16, COL.text, 'left', 800);
+    PP.text(`to ${target} · cards ${caught[0].length}/${caught[1].length} · scope ${scope[0]}/${scope[1]}`, 14, 44, 11, COL.muted, 'left', 600);
+    if (mode === 'online' && net && net.rtt) {
+      PP.text(`Ping ${Math.round(net.rtt)} ms${room && room.direct ? ' · direct' : ''}`, 14, 62, 11, COL.muted, 'left', 600);
+    }
+    const myTurn = phase === 'play' && turn === 0 && (wait <= 0 || (mode === 'online' && net && !net.host));
+    const status = summary ? '' : choose ? 'Tap the table cards you want to take' : myTurn ? 'Your turn — play a card' : phase === 'play' ? `${nm[1]} is playing…` : log;
+    PP.text(status || log, W / 2, g.handY - 30, 14, COL.hint, 'center', 700);
+    if (log && status !== log && !summary) PP.text(log, W / 2, Math.min(g.handY - 52, g.tableY + g.ch + 22 + (table.length > 8 ? g.ch * 0.33 : 0)), 13, COL.muted, 'center', 600);
   }
 
   // ── INPUT ───────────────────────────────────────
+  function canAct() {
+    if (phase !== 'play' || turn !== 0) return false;
+    if (mode === 'online') return !!net && !net.waiting;
+    return wait <= 0;
+  }
   function pointerDown(p) {
-    for (const b of btns) if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { dealer = 1 - dealer; newRound(); return; }
-    if (phase !== 'play' || turn !== 0 || wait > 0) return;
+    if (!canAct()) return;
     const g = geo();
     if (choose) {
       const tp = tablePositions(table.length, g);
       for (let i = table.length - 1; i >= 0; i--) {
         if (p.x >= tp[i].x && p.x <= tp[i].x + g.cw && p.y >= tp[i].y && p.y <= tp[i].y + g.ch) {
           const pickOpts = choose.opts.filter(o => o.includes(table[i]));
-          if (pickOpts.length) { pickOpts.sort((a, b) => score(b) - score(a)); play(0, choose.card, pickOpts[0]); }
+          if (pickOpts.length) { pickOpts.sort((a, b) => takeScore(b) - takeScore(a)); myMove(choose.card, pickOpts[0]); }
           return;
         }
       }
@@ -256,16 +261,251 @@
     }
     choose = null;
   }
-  const score = o => o.length + o.filter(c => c.s === 0).length + (o.some(isSette) ? 5 : 0);
+  const takeScore = o => o.length + o.filter(c => c.s === 0).length + (o.some(isSette) ? 5 : 0);
   function tapCard(card) {
-    if (choose && choose.card === card) { choose = null; return; }
+    if (choose && same(choose.card, card)) { choose = null; return; }
     const opts = captures(card, table);
-    if (opts.length <= 1) play(0, card, opts[0] || null);
+    if (opts.length <= 1) myMove(card, opts[0] || null);
     else { choose = { card, opts }; sfx.click(); }
   }
-  function keyDown(code) { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(code); if (i >= 0 && hands[0][i] && phase === 'play' && turn === 0 && wait <= 0) tapCard(hands[0][i]); }
+  function myMove(card, take) {
+    if (mode === 'online' && net && !net.host) {
+      // l'ospite chiede la mossa all'host, che la controlla e manda il nuovo tavolo
+      const msg = { card: { v: card.v, s: card.s }, take: (take || []).map(c => ({ v: c.v, s: c.s })) };
+      if (!room.sendDirect({ k: 'play', d: msg }, { reliable: true })) room.send('play', msg).catch(() => {});
+      choose = null; turn = 1;   // in attesa della conferma
+      return;
+    }
+    play(0, card, take);
+  }
+  function keyDown(code) { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(code); if (i >= 0 && hands[0][i] && canAct()) tapCard(hands[0][i]); }
+
+  // ── ONLINE (l'host fa da arbitro: tiene mazzo e mani, l'ospite manda solo le mosse) ──
+  const pack = c => ({ v: c.v, s: c.s });
+  function snapshot(last) {
+    return {
+      n: ++net.seq, table: table.map(pack), hands: hands.map(h => h.map(pack)), deck: deck.length,
+      caught: caught.map(c => c.length), caughtCards: phase === 'summary' ? caught.map(c => c.map(pack)) : null,
+      scope, totals, turn, phase, summary, log, target, dealer,
+      last: last ? { p: last.p, card: pack(last.card), take: last.take.map(pack) } : null,
+    };
+  }
+  function broadcast(last) {
+    if (mode !== 'online' || !net || !net.host || !room) return;
+    const s = snapshot(last);
+    room.sendDirect({ k: 'snap', s }, { reliable: true });
+    room.replaceState(s).catch(() => {});   // copia su Firebase: arriva sempre, anche senza collegamento diretto
+  }
+  // l'ospite riceve il tavolo; gli indici 0/1 vengono girati così "0" è sempre "io"
+  function applySnapshot(s) {
+    if (!net || net.host || !s || typeof s.n !== 'number' || s.n <= net.lastN) return;
+    net.lastN = s.n;
+    const sw = a => [a[1], a[0]];
+    table = s.table || [];
+    hands = sw(s.hands || [[], []]);
+    caught = s.caughtCards ? sw(s.caughtCards) : sw(s.caught || [0, 0]).map(n => Array(n).fill({ v: 0, s: 0 }));
+    scope = sw(s.scope || [0, 0]); totals = sw(s.totals || [0, 0]);
+    turn = s.turn === 1 ? 0 : 1; phase = s.phase; target = s.target || 11; deckCount = s.deck || 0;
+    log = (s.log || '').replace(/^(You|Rival)\b/, m => (m === 'You' ? 'Rival' : 'You'));
+    if (s.last && s.last.p === 0) {
+      anims.push({ card: s.last.card, from: 1, t: 0 });
+      if (s.last.take.length) { if (!table.length && /SCOPA/.test(s.log || '')) celebrate(); else sfx.chord([660, 880], 0.12, 'triangle', 0.12, 0.05); }
+      else sfx.tone(440, 0.06, 'triangle', 0.1);
+    } else if (s.last && s.last.p === 1) {
+      anims.push({ card: s.last.card, from: 0, t: 0 });
+      if (/SCOPA/.test(s.log || '')) celebrate();
+    }
+    choose = null;
+    if (phase === 'summary' && s.summary) {
+      summary = { rows: s.summary.rows.map(r => [r[0], r[2], r[1], r[3] === 0 ? 1 : r[3] === 1 ? 0 : r[3]]), pts: sw(s.summary.pts), over: s.summary.over };
+      if (!net.shownSummary) { net.shownSummary = true; showSummary(); }
+    } else if (phase !== 'summary') {
+      summary = null;
+      if (net.shownSummary) { net.shownSummary = false; hidePanel(); }
+    }
+  }
+  function onMove(d) {
+    if (!net || !net.host || !d || !d.card) return;
+    if (phase === 'play' && turn === 1 && wait > 0) { net.queued = d; return; }   // arriva durante l'animazione: dopo
+    if (phase !== 'play' || turn !== 1) return broadcast();
+    const card = hands[1].find(c => same(c, d.card));
+    if (!card) return;
+    const opts = captures(card, table);
+    let take = null;
+    if (opts.length) {
+      const want = (d.take || []);
+      take = opts.find(o => o.length === want.length && want.every(w => o.some(c => same(c, w)))) || null;
+      if (!take) return broadcast();   // mossa non valida: rimanda il tavolo giusto
+    }
+    play(1, card, take);
+  }
+  function startOnline(r) {
+    room = r; mode = 'online';
+    net = { host: r.isHost, seq: 0, lastN: 0, lastSeen: performance.now(), beatAt: 0, beatN: 0, sentAt: {}, rtt: 0, waiting: false, again: new Set(), shownSummary: false };
+    anims = []; target = 11;
+    r.on('state', s => { heard(); applySnapshot(s); });
+    r.on('direct-message', m => {
+      if (!m) return;
+      heard();
+      if (m.k === 'snap') applySnapshot(m.s);
+      else if (m.k === 'play') onMove(m.d);
+      else if (m.k === 'beat') beat(m.d);
+    });
+    r.on('players-data', all => { for (const uid in all) if (uid !== r.uid && all[uid]) { heard(); beat(all[uid]); } });
+    r.on('event', e => {
+      if (!net) return;
+      if (e.type === 'play' && !e.mine) { heard(); onMove(e.d); }
+      if (e.type === 'next' && net.host && phase === 'summary' && !summary.over) { dealer = 1 - dealer; newRound(); }
+      if (e.type === 'again' && net.host) { net.again.add(e.from); if (net.again.size >= 2) { net.again.clear(); start(); } }
+    });
+    r.on('player-left', () => leftAlone('Your rival left the match.'));
+    r.on('closed', ev => { if (ev && ev.reason !== 'left') leftAlone('The match was closed.'); });
+    if (r.isHost) r.markPlaying();
+    PP.clearFx();
+    startEl.classList.add('hidden'); hidePanel();
+    PP.state = 'playing';
+    if (net.host) { totals = [0, 0]; dealer = PP.randInt(0, 1); newRound(); }
+    else { totals = [0, 0]; table = []; hands = [[], []]; caught = [[], []]; scope = [0, 0]; phase = 'wait'; turn = 1; log = 'Dealing…'; }
+  }
+  // battito ogni 2 s (anche a turno fermo) + misura del ping
+  function beat(d) {
+    if (!d || !net) return;
+    if (typeof d.e === 'number') { const rec = net.sentAt[d.e % 64]; if (rec && rec.n === d.e && !rec.used) { rec.used = true; const ms = performance.now() - rec.t; net.rtt = net.rtt ? net.rtt * 0.7 + ms * 0.3 : ms; } }
+    if (typeof d.n === 'number') net.peerBeat = d.n;
+  }
+  function netTick() {
+    if (!net || !room) return;
+    const now = performance.now();
+    if (now - net.beatAt > HEARTBEAT) {
+      net.beatAt = now; net.beatN++;
+      net.sentAt[net.beatN % 64] = { n: net.beatN, t: now };
+      const d = { n: net.beatN, e: net.peerBeat || 0 };
+      if (!room.sendDirect({ k: 'beat', d })) room.setMine(d).catch(() => {});
+    }
+    const silent = now - net.lastSeen;
+    if (silent > GIVE_UP_AFTER) return leftAlone('Your rival lost the connection or closed the game.');
+    if (silent > WAIT_AFTER && !net.waiting) {
+      net.waiting = true;
+      net.waitPanel = panel.classList.contains('hidden') ? null : { t: pTitle.textContent, x: pText.textContent, b: pBody.innerHTML, a: panelActions, p: pPrimary.textContent, s: pSecondary.textContent };
+      showPanel('Connection', 'Waiting for your rival…\nThe match ends if they do not come back.', 'Leave match', leaveToMenu);
+    }
+  }
+  function heard() {
+    if (!net) return;
+    net.lastSeen = performance.now();
+    if (net.waiting) {
+      net.waiting = false;
+      const w = net.waitPanel;
+      if (w) { showPanel(w.t, w.x, w.p, w.a.primary, w.s, w.a.secondary); pBody.innerHTML = w.b; } else hidePanel();
+    }
+  }
+  function leaveOnline() {
+    const r = room; room = null; net = null;
+    if (r) r.leave().catch(() => {});
+  }
+  function leaveToMenu() { leaveOnline(); mode = 'cpu'; showStart(); }
+  function leftAlone(msg) {
+    if (!net) return;
+    leaveOnline(); mode = 'cpu';
+    PP.state = 'over';
+    showPanel('Match over', msg, 'Main menu', showStart);
+  }
+
+  // ── SCHERMATE (interfaccia comune PewPlay) ──────
+  function showPanel(title, text, primary, onPrimary, secondary, onSecondary) {
+    pTitle.textContent = title;
+    pText.textContent = text || '';
+    pBody.innerHTML = '';
+    pPrimary.textContent = primary;
+    pSecondary.textContent = secondary || '';
+    pSecondary.classList.toggle('hidden', !secondary);
+    panelActions = { primary: onPrimary, secondary: onSecondary };
+    panel.classList.remove('hidden');
+  }
+  function hidePanel() { panel.classList.add('hidden'); }
+  function showSummary() {
+    const nm = names();
+    const over = summary.over;
+    const youWin = totals[0] > totals[1];
+    const title = over ? (youWin ? 'You win!' : `${nm[1]} wins`) : 'Round score';
+    const text = over ? `Final score ${totals[0]} – ${totals[1]}` : `This round: you +${summary.pts[0]} · ${nm[1].toLowerCase()} +${summary.pts[1]}`;
+    if (over) { if (youWin) sfx.win(); else sfx.lose(); }
+    const onNext = () => {
+      if (mode === 'online') { if (net && net.host) { dealer = 1 - dealer; newRound(); } else if (room) { room.send('next', null).catch(() => {}); pText.textContent = 'Dealing the next round…'; } }
+      else { dealer = 1 - dealer; newRound(); }
+    };
+    const onAgain = () => {
+      if (mode === 'online') { if (room) { room.send('again', null).catch(() => {}); pText.textContent = 'Waiting for your rival…'; } }
+      else { hidePanel(); start(); }
+    };
+    if (over) showPanel(title, text, mode === 'online' ? 'Rematch' : 'Play again', onAgain, 'Main menu', () => { leaveOnline(); mode = 'cpu'; showStart(); });
+    else showPanel(title, text, 'Next round', onNext, null, null);
+    // tabella del punteggio della mano
+    const rows = summary.rows.map(r => {
+      const a = r[3] === 0 ? ' class="win"' : '', b = r[3] === 1 ? ' class="win"' : '';
+      return `<tr><th>${r[0]}</th><td${a}>${r[1]}</td><td${b}>${r[2]}</td></tr>`;
+    }).join('');
+    pBody.innerHTML = `<table class="score"><thead><tr><th></th><td>${nm[0]}</td><td>${nm[1]}</td></tr></thead><tbody>${rows}</tbody><tfoot><tr><th>Total</th><td>${totals[0]}</td><td>${totals[1]}</td></tr></tfoot></table>`;
+  }
+  function showStart() {
+    PP.state = 'menu';
+    hidePanel();
+    startEl.classList.remove('hidden');
+    startEl.scrollTop = 0;
+    paintSegs();
+    const st = store.get('stats', { w: 0, l: 0 });
+    recordEl.textContent = st.w + st.l ? `Against the computer: ${st.w} won · ${st.l} lost` : '';
+  }
+  function paintSegs() {
+    document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.level) === level)));
+    document.querySelectorAll('[data-target]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.target) === target)));
+  }
+  function startCpu() {
+    mode = 'cpu';
+    target = store.get('target', 11);
+    startEl.classList.add('hidden');
+    PP.clearFx();
+    PP.state = 'playing';
+    start();
+  }
+
+  // il kit apre questi al posto dei suoi menu
+  PP.showMain = showStart;
+  PP.pause = () => {
+    if (PP.state !== 'playing') return;
+    if (mode === 'online') return;   // a turni: nessuna pausa online (il battito tiene viva la partita)
+    if (phase === 'summary') return;
+    PP.state = 'paused';
+    showPanel('Paused', `${names()[0]} ${totals[0]} · ${names()[1]} ${totals[1]}`, 'Resume', PP.resume, 'Main menu', showStart);
+  };
+  PP.resume = () => { hidePanel(); PP.state = 'playing'; };
+  PP.over = () => {};
+
+  // ── pulsanti ────────────────────────────────────
+  const press = (el, fn) => el.addEventListener('click', e => { e.stopPropagation(); PP.sfx.click(); el.blur(); fn(e); });
+  document.querySelectorAll('[data-level]').forEach(b => press(b, () => { level = Number(b.dataset.level); store.set('level', level); paintSegs(); }));
+  document.querySelectorAll('[data-target]').forEach(b => press(b, () => { target = Number(b.dataset.target); store.set('target', target); paintSegs(); }));
+  press($('btn-cpu'), startCpu);
+  press($('btn-online'), () => {
+    if (!window.PewPlayLobby) return;
+    PewPlayLobby.open({ game: GAME_ID, max: 2, title: 'Play online', gameTitle: 'Scopa', onReady: startOnline, onCancel: showStart });
+  });
+  press(pPrimary, () => panelActions.primary && panelActions.primary());
+  press(pSecondary, () => panelActions.secondary && panelActions.secondary());
+  for (const el of [startEl, panel]) for (const t of ['pointerdown', 'touchstart']) el.addEventListener(t, e => e.stopPropagation());
+  document.addEventListener('keydown', e => {
+    if (!panel.classList.contains('hidden') && (e.key === 'Enter' || e.key === ' ') && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); pPrimary.click(); }
+  });
+  // online: chi resta fuori dal gioco troppo a lungo esce, così l'altro non resta bloccato
+  let awayTimer = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && room) awayTimer = setTimeout(() => { if (document.hidden && room) leftAlone('You were away too long and left the online match.'); }, GIVE_UP_AFTER);
+    else clearTimeout(awayTimer);
+  });
+  window.addEventListener('pagehide', () => leaveOnline());
 
   function demo(n) {
+    mode = 'cpu'; startEl.classList.add('hidden');
     start();
     const mk = (v, s) => ({ v, s });
     if (n === 1) { table = [mk(3, 1), mk(4, 0), mk(7, 2), mk(10, 3)]; hands[0] = [mk(7, 0), mk(2, 3), mk(9, 1)]; hands[1] = [mk(1, 0), mk(5, 0), mk(6, 1)]; turn = 0; log = 'Computer played a 3'; totals = [4, 3]; caught = [[mk(1, 1), mk(2, 2), mk(5, 3), mk(6, 0)], [mk(8, 1), mk(4, 2)]]; scope = [1, 0]; }
@@ -274,26 +514,10 @@
     wait = 0; anims = []; PP.clearFx();
   }
 
-  function icon(c, S) {
-    const g = c.createRadialGradient(S / 2, S / 2, 10, S / 2, S / 2, S * 0.7);
-    g.addColorStop(0, '#2a8a60'); g.addColorStop(1, '#0a2a1d');
-    c.fillStyle = g; c.fillRect(0, 0, S, S);
-    const w = S * 0.28, h = w * 1.62;
-    c.save(); c.translate(S * 0.4, S * 0.52); c.rotate(-0.2); IC.face(c, -w / 2, -h / 2, w, h, { v: 7, s: 0 }); c.restore();
-    c.save(); c.translate(S * 0.6, S * 0.5); c.rotate(0.18); IC.face(c, -w / 2, -h / 2, w, h, { v: 1, s: 0 }); c.restore();
-  }
-
   PP.run({
     id: GAME_ID,
     title: 'Scopa',
-    intro: 'The classic Italian card game. Capture table cards that match your card or add up to its value.\nClear the table for a scopa! First to 11 points wins.',
-    choices: () => [
-      { label: 'Opponent', options: LEVELS, value: level, onChange: i => { level = i; store.set('level', i); } },
-      { label: 'Play to', options: ['11', '21'], value: target === 21 ? 1 : 0, onChange: i => { target = i ? 21 : 11; store.set('target', target); } },
-    ],
-    bestText: () => { const s = store.get('stats', { w: 0, l: 0 }); return s.w + s.l ? `Games won: ${s.w} · lost: ${s.l}` : ''; },
-    pauseText: () => `You ${totals[0]} · Computer ${totals[1]}`,
     init() { level = store.get('level', 1); target = store.get('target', 11); },
-    start, update, draw, pointerDown, keyDown, demo, icon,
+    start: startCpu, update, draw, pointerDown, keyDown, demo,
   });
 })();
