@@ -5,6 +5,10 @@
 //  Contro il computer o online (modulo comune multiplayer/: l'host fa da arbitro).
 //  Il kit (kit.js) resta per canvas, loop, audio ed effetti; menu, pausa e fine
 //  partita usano l'interfaccia comune PewPlay (ui/), con tema chiaro/scuro del sito.
+//  HUD zero-barre nei colori del tavolo: modalità alto-sinistra, punteggio
+//  grande alto-centro (totale, carte e scope per lato), fullscreen rosso +
+//  pausa/audio alto-destra anche in menu, ping mini basso-sinistra solo
+//  online. Niente pillole, niente chip; le carte si toccano sul tavolo.
 // ================================================================
 (function () {
   'use strict';
@@ -36,6 +40,11 @@
   const $ = id => document.getElementById(id);
   const startEl = $('start'), panel = $('panel'), pTitle = $('p-title'), pText = $('p-text'), pBody = $('p-body');
   const pPrimary = $('p-primary'), pSecondary = $('p-secondary'), recordEl = $('record');
+  const hudMode = $('hud-mode'), hudModeName = $('hud-mode-name'), hudModeSub = $('hud-mode-sub');
+  const scoreEl = $('scoreboard'), pingEl = $('ping'), pingMs = $('ping-ms'), btnFs = $('btn-fullscreen'), btnPause = $('pause-btn');
+  const sbSideL = $('sb-side-l'), sbSideR = $('sb-side-r');
+  const sbNameL = $('sb-name-l'), sbNameR = $('sb-name-r'), sbScoreL = $('sb-score-l'), sbScoreR = $('sb-score-r');
+  const sbSubL = $('sb-sub-l'), sbSubR = $('sb-sub-r'), sbTarget = $('sb-target');
   let panelActions = {};
 
   // ── REGOLE ──────────────────────────────────────
@@ -173,9 +182,12 @@
   // ── DISEGNO ─────────────────────────────────────
   function geo() {
     const W = PP.W, H = PP.H;
-    const cw = clamp(Math.min(W / (W < H ? 5 : 6.2), H / (H < 520 ? 7.4 : 6.2)), 46, 118), ch = cw * 1.62;
+    // spazio in alto per modalità/punteggio/pulsanti DOM, mai sotto le carte
+    const oppY = W <= 640 ? 162 : H <= 520 ? 92 : 126;
+    const cw = clamp(Math.min(W / (W < H ? 4.3 : 6.2), (H - oppY) / 5.8), 44, 112), ch = cw * 1.62;
     const oppH = ch * 0.62;
-    return { cw, ch, handY: H - ch - 14, oppY: 62, oppH, tableY: Math.max(62 + oppH + 20, (62 + oppH + H - ch - 40) / 2 - ch / 2) };
+    const handY = H - ch - 16;
+    return { cw, ch, handY, oppY, oppH, tableY: Math.max(oppY + oppH + 14, (oppY + oppH + handY - 44) / 2 - ch / 2) };
   }
   function tablePositions(n, g) {
     const W = PP.W;
@@ -197,9 +209,21 @@
   }
 
   function draw(ctx, W, H) {
+    // tavolo da osteria: bordo in legno caldo, panno verde con riga crema
+    const wood = ctx.createLinearGradient(0, 0, 0, H);
+    wood.addColorStop(0, '#7a4520'); wood.addColorStop(1, '#4e2a10');
+    ctx.fillStyle = wood; ctx.fillRect(0, 0, W, H);
     const bg = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, Math.max(W, H) * 0.75);
     bg.addColorStop(0, COL.felt0); bg.addColorStop(1, COL.felt1);
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.roundRect(12, 12, W - 24, H - 24, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,250,240,.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(22, 22, W - 44, H - 44, 12); ctx.stroke();
+    // medaglione centrale appena visibile sotto le carte del tavolo
+    ctx.strokeStyle = 'rgba(232,185,35,.16)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.min(W, H) * 0.19, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.min(W, H) * 0.15, 0, 7); ctx.stroke();
+    syncHud();
     if (!totals || !table) return;
     const g = geo();
     const ow = g.cw * 0.62;
@@ -207,7 +231,7 @@
     for (let i = 0; i < oppN; i++) IC.back(ctx, W / 2 - (oppN * (ow + 8) - 8) / 2 + i * (ow + 8), g.oppY, ow, g.oppH);
     const left = mode === 'online' && net && !net.host ? deckCount : deck.length;
     if (left) {
-      const dx = W - ow - 14, dy = g.oppY + 46;
+      const dx = W - ow - 26, dy = g.oppY;
       for (let k = 0; k < Math.min(4, Math.ceil(left / 8)); k++) IC.back(ctx, dx - k * 2, dy - k * 2, ow, g.oppH);
       PP.text(`${left}`, dx + ow / 2, dy + g.oppH + 12, 12, COL.count, 'center', 700);
     }
@@ -221,19 +245,63 @@
       IC.face(ctx, PP.lerp(W / 2 - g.cw / 2, W / 2 - g.cw / 2, t), PP.lerp(y0 - g.ch / 2, g.tableY, t), g.cw, g.ch, a.card);
       ctx.globalAlpha = 1;
     }
+    if (W > 700) {
+      // mazzetti delle carte prese: il tuo a sinistra, quello avversario a destra
+      const pileY = g.handY - g.oppH * 0.2;
+      for (const [px, n] of [[26, caught[0].length], [W - ow - 26, caught[1].length]]) {
+        if (!n) continue;
+        for (let k = 0; k < Math.min(4, Math.ceil(n / 6)); k++) IC.back(ctx, px + k * 2, pileY - k * 2, ow, g.oppH);
+        PP.text(`${n}`, px + ow / 2, pileY + g.oppH + 12, 12, COL.count, 'center', 700);
+      }
+    }
     const hp = handPositions(hands[0].length, g, g.handY);
     hands[0].forEach((c, i) => { const sel = choose && same(choose.card, c); IC.face(ctx, hp[i].x, hp[i].y - (sel ? 16 : 0), g.cw, g.ch, c, sel ? 'sel' : null); });
     PP.drawFx();
     const nm = names();
-    PP.text(`${nm[0]} ${totals[0]} · ${nm[1]} ${totals[1]}`, 14, 24, 16, COL.text, 'left', 800);
-    PP.text(`to ${target} · cards ${caught[0].length}/${caught[1].length} · scope ${scope[0]}/${scope[1]}`, 14, 44, 11, COL.muted, 'left', 600);
-    if (mode === 'online' && net && net.rtt) {
-      PP.text(`Ping ${Math.round(net.rtt)} ms${room && room.direct ? ' · direct' : ''}`, 14, 62, 11, COL.muted, 'left', 600);
-    }
     const myTurn = phase === 'play' && turn === 0 && (wait <= 0 || (mode === 'online' && net && !net.host));
     const status = summary ? '' : choose ? 'Tap the table cards you want to take' : myTurn ? 'Your turn — play a card' : phase === 'play' ? `${nm[1]} is playing…` : log;
-    PP.text(status || log, W / 2, g.handY - 30, 14, COL.hint, 'center', 700);
-    if (log && status !== log && !summary) PP.text(log, W / 2, Math.min(g.handY - 52, g.tableY + g.ch + 22 + (table.length > 8 ? g.ch * 0.33 : 0)), 13, COL.muted, 'center', 600);
+    const statusText = status || log;
+    if (statusText) {
+      ctx.font = '700 15px system-ui, -apple-system, sans-serif';
+      const tw = Math.min(W - 48, ctx.measureText(statusText).width + 28);
+      ctx.fillStyle = 'rgba(8,32,20,.45)';
+      ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, g.handY - 46, tw, 30, 7); ctx.fill();
+      PP.text(statusText, W / 2, g.handY - 30, 15, COL.hint, 'center', 700);
+    }
+    if (log && status !== log && !summary) PP.text(log, W / 2, Math.min(g.handY - 62, g.tableY + g.ch + 24 + (table.length > 8 ? g.ch * 0.33 : 0)), 13, COL.muted, 'center', 600);
+  }
+
+  // HUD nel DOM: modalità alto-sinistra, punteggio grande alto-centro,
+  // ping mini basso-sinistra solo online. Niente pillole, niente chip.
+  let hudCache = '';
+  function syncHud() {
+    const inGame = PP.state !== 'menu' && !!totals && !!table;
+    hudMode.classList.toggle('hidden', !inGame);
+    scoreEl.classList.toggle('hidden', !inGame);
+    btnPause.classList.toggle('hidden', !inGame);
+    const ping = inGame && mode === 'online' && net && net.rtt;
+    pingEl.classList.toggle('hidden', !ping);
+    if (ping) {
+      const ms = Math.round(net.rtt);
+      pingMs.textContent = ms + ' ms';
+      pingEl.className = ms <= 100 ? '' : ms <= 200 ? 'warn' : 'bad';
+    }
+    if (!inGame) { hudCache = ''; return; }
+    const nm = names();
+    const key = [mode, level, target, totals[0], totals[1], caught[0].length, caught[1].length,
+      scope[0], scope[1], turn, phase].join('|');
+    if (key === hudCache) return;
+    hudCache = key;
+    hudModeName.textContent = mode === 'online' ? 'Online' : 'vs Computer';
+    hudModeSub.textContent = mode === 'online' ? 'First to 11 · sweep the table'
+      : LEVELS[level] + ' · first to ' + target;
+    sbNameL.textContent = nm[0]; sbNameR.textContent = nm[1];
+    sbScoreL.textContent = totals[0]; sbScoreR.textContent = totals[1];
+    sbSubL.textContent = `cards ${caught[0].length} · scope ${scope[0]}`;
+    sbSubR.textContent = `cards ${caught[1].length} · scope ${scope[1]}`;
+    sbTarget.textContent = 'FIRST TO ' + target;
+    sbSideL.classList.toggle('turn', phase === 'play' && turn === 0);
+    sbSideR.classList.toggle('turn', phase === 'play' && turn === 1);
   }
 
   // ── INPUT ───────────────────────────────────────
@@ -524,6 +592,35 @@
   document.addEventListener('keydown', e => {
     if (!panel.classList.contains('hidden') && (e.key === 'Enter' || e.key === ' ') && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); pPrimary.click(); }
   });
+  // ── fullscreen: pulsante rosso dentro il gioco, anche in menu ──
+  // Safari iPhone non ha il fullscreen degli elementi: pulsante nascosto.
+  // Se la richiesta viene rifiutata (iframe senza allowfullscreen) si nasconde.
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    const el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  press(btnFs, () => {
+    try {
+      let pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        const el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(() => btnFs.classList.add('hidden'));
+    } catch (err) { btnFs.classList.add('hidden'); }
+  });
+  btnFs.addEventListener('pointerdown', e => e.stopPropagation());
+  // Esc esce dal fullscreen senza mettere in pausa (il kit ascolta in bubble)
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Escape' && fsElement()) e.stopPropagation();
+  }, true);
   // online: chi resta fuori dal gioco troppo a lungo esce, così l'altro non resta bloccato
   let awayTimer = 0;
   document.addEventListener('visibilitychange', () => {

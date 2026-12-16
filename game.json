@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Scopa",
   "description": "Match or add up card values to capture and sweep the table in Scopa, the classic Italian card game. Play the computer or a friend online, free.",
-  "about": "Scopa is the classic Italian card game for two, played with a 40-card Italian deck of coins, cups, swords and clubs. Play a card from your hand to take a table card of the same value, or a group of cards that add up to it. Clear the whole table and you score a scopa.\n\nAt the end of each round you earn points for the most cards, the most coins, the seven of coins (the settebello) and the best primiera, plus one point for every scopa. The first player to 11 (or 21) wins the match. Every card is drawn in a clean Italian style, and the table follows the light or dark theme of the site.\n\nPlay against the computer on Easy or Normal, or go online: create a match and share the code with a friend, or join a quick match with someone who is waiting. There is no chat, just cards.",
-  "howToPlay": "On your turn tap a card from your hand. If a table card has the same value you must take it; otherwise you can take table cards that add up to your card. When more than one capture is possible, tap the table cards you want. Clearing the table is a scopa. Points go to most cards, most coins, the seven of coins and the best primiera, plus every scopa. First to 11 wins.",
+  "about": "Scopa is the classic Italian card game for two, played with a 40-card Italian deck of coins, cups, swords and clubs. Play a card from your hand to take a table card of the same value, or a group of cards that add up to it. Clear the whole table and you score a scopa.\n\nAt the end of each round you earn points for the most cards, the most coins, the seven of coins (the settebello) and the best primiera, plus one point for every scopa. The first player to 11 (or 21) wins the match. Every card is drawn in a clean Italian style on a green tavern table with a wooden rim; the scoreboard at the top shows the match total, captured cards and scope for both sides, and the table follows the light or dark theme of the site.\n\nPlay against the computer on Easy or Normal, or go online: create a match and share the code with a friend, or join a quick match with someone who is waiting. There is no chat, just cards — a small ping readout sits bottom-left so you can see the connection.",
+  "howToPlay": "On your turn tap a card from your hand. If a table card has the same value you must take it; otherwise you can take table cards that add up to your card. When more than one capture is possible, tap the table cards you want. Clearing the table is a scopa. Points go to most cards, most coins, the seven of coins and the best primiera, plus every scopa. First to 11 wins (or 21, if you pick the longer match against the computer).",
   "controls": [
     {
       "input": "Tap / click a card",
@@ -19,7 +19,11 @@
     },
     {
       "input": "Esc / P",
-      "action": "Pause (not in online matches)"
+      "action": "Pause (not in online matches; in fullscreen Esc just exits fullscreen)"
+    },
+    {
+      "input": "Red button, top-right",
+      "action": "Enter or exit fullscreen"
     }
   ],
   "tips": [
