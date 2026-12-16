@@ -250,10 +250,13 @@
       for (let i = table.length - 1; i >= 0; i--) {
         if (p.x >= tp[i].x && p.x <= tp[i].x + g.cw && p.y >= tp[i].y && p.y <= tp[i].y + g.ch) {
           const pickOpts = choose.opts.filter(o => o.includes(table[i]));
-          if (pickOpts.length) { pickOpts.sort((a, b) => takeScore(b) - takeScore(a)); myMove(choose.card, pickOpts[0]); }
-          return;
+          if (pickOpts.length) { pickOpts.sort((a, b) => takeScore(b) - takeScore(a)); myMove(choose.card, pickOpts[0]); return; }
         }
       }
+      // tap outside the table (e.g. another hand card): cancel the
+      // capture choice and fall through, or the player is stuck in
+      // choose mode forever when the turn comes back.
+      choose = null;
     }
     const hp = handPositions(hands[0].length, g, g.handY);
     for (let i = hands[0].length - 1; i >= 0; i--) {
@@ -273,6 +276,7 @@
       // l'ospite chiede la mossa all'host, che la controlla e manda il nuovo tavolo
       const msg = { card: { v: card.v, s: card.s }, take: (take || []).map(c => ({ v: c.v, s: c.s })) };
       if (!room.sendDirect({ k: 'play', d: msg }, { reliable: true })) room.send('play', msg).catch(() => {});
+      net.pendingMove = { msg, at: performance.now(), snapN: net.lastN };
       choose = null; turn = 1;   // in attesa della conferma
       return;
     }
@@ -284,7 +288,9 @@
   const pack = c => ({ v: c.v, s: c.s });
   function snapshot(last) {
     return {
-      n: ++net.seq, table: table.map(pack), hands: hands.map(h => h.map(pack)), deck: deck.length,
+      // Privacy: only the guest's own hand travels; the host hand is a count.
+      n: ++net.seq, table: table.map(pack), guestHand: hands[1].map(pack),
+      handCounts: hands.map(h => h.length), deck: deck.length,
       caught: caught.map(c => c.length), caughtCards: phase === 'summary' ? caught.map(c => c.map(pack)) : null,
       scope, totals, turn, phase, summary, log, target, dealer,
       last: last ? { p: last.p, card: pack(last.card), take: last.take.map(pack) } : null,
@@ -299,12 +305,21 @@
   // l'ospite riceve il tavolo; gli indici 0/1 vengono girati così "0" è sempre "io"
   function applySnapshot(s) {
     if (!net || net.host || !s || typeof s.n !== 'number' || s.n <= net.lastN) return;
-    net.lastN = s.n;
+    net.lastN = s.n; net.pendingMove = null;
+    // RTDB drops null/empty arrays and 0s: rebuild every list/pair.
+    const list = v => Array.isArray(v) ? v
+      : (v && typeof v === 'object' ? Object.keys(v).sort((a, b) => a - b).map(k => v[k]) : []);
+    const pair = v => { const o = [0, 0]; if (v && typeof v === 'object') { o[0] = v[0] || 0; o[1] = v[1] || 0; } return o; };
     const sw = a => [a[1], a[0]];
-    table = s.table || [];
-    hands = sw(s.hands || [[], []]);
-    caught = s.caughtCards ? sw(s.caughtCards) : sw(s.caught || [0, 0]).map(n => Array(n).fill({ v: 0, s: 0 }));
-    scope = sw(s.scope || [0, 0]); totals = sw(s.totals || [0, 0]);
+    table = list(s.table);
+    const counts = pair(s.handCounts);
+    hands = [list(s.guestHand), Array(counts[0]).fill({ v: 0, s: 0 })];
+    if (s.caughtCards) {
+      const cc = s.caughtCards;
+      caught = [list(cc && cc[1]), list(cc && cc[0])];
+    } else caught = sw(pair(s.caught)).map(n => Array(n).fill({ v: 0, s: 0 }));
+    scope = sw(pair(s.scope)); totals = sw(pair(s.totals));
+    if (s.last) s.last.take = list(s.last.take);
     turn = s.turn === 1 ? 0 : 1; phase = s.phase; target = s.target || 11; deckCount = s.deck || 0;
     log = (s.log || '').replace(/^(You|Rival)\b/, m => (m === 'You' ? 'Rival' : 'You'));
     if (s.last && s.last.p === 0) {
@@ -317,7 +332,7 @@
     }
     choose = null;
     if (phase === 'summary' && s.summary) {
-      summary = { rows: s.summary.rows.map(r => [r[0], r[2], r[1], r[3] === 0 ? 1 : r[3] === 1 ? 0 : r[3]]), pts: sw(s.summary.pts), over: s.summary.over };
+      summary = { rows: list(s.summary.rows).map(r0 => { const r = list(r0); return [r[0], r[2] || 0, r[1] || 0, r[3] === 0 ? 1 : r[3] === 1 ? 0 : r[3]]; }), pts: sw(pair(s.summary.pts)), over: !!s.summary.over };
       if (!net.shownSummary) { net.shownSummary = true; showSummary(); }
     } else if (phase !== 'summary') {
       summary = null;
@@ -329,7 +344,7 @@
     if (phase === 'play' && turn === 1 && wait > 0) { net.queued = d; return; }   // arriva durante l'animazione: dopo
     if (phase !== 'play' || turn !== 1) return broadcast();
     const card = hands[1].find(c => same(c, d.card));
-    if (!card) return;
+    if (!card) return broadcast(); // stale/duplicate move: resync guest
     const opts = captures(card, table);
     let take = null;
     if (opts.length) {
@@ -344,6 +359,9 @@
     net = { host: r.isHost, seq: 0, lastN: 0, lastSeen: performance.now(), beatAt: 0, beatN: 0, sentAt: {}, rtt: 0, waiting: false, again: new Set(), shownSummary: false };
     anims = []; target = 11;
     r.on('state', s => { heard(); applySnapshot(s); });
+    window.__scopaDebug = () => ({ phase, turn, choose: choose ? choose.card : null,
+      waiting: !!(net && net.waiting), pending: !!(net && net.pendingMove),
+      hand: hands[0], table, lastN: net ? net.lastN : null });
     r.on('direct-message', m => {
       if (!m) return;
       heard();
@@ -366,6 +384,9 @@
     PP.state = 'playing';
     if (net.host) { totals = [0, 0]; dealer = PP.randInt(0, 1); newRound(); }
     else { totals = [0, 0]; table = []; hands = [[], []]; caught = [[], []]; scope = [0, 0]; phase = 'wait'; turn = 1; log = 'Dealing…'; }
+    // Host may have broadcast the first snapshot before this listener
+    // attached (guest-first turn = deadlock): replay cached room state.
+    if (!net.host && r.state) applySnapshot(r.state);
   }
   // battito ogni 2 s (anche a turno fermo) + misura del ping
   function beat(d) {
@@ -381,6 +402,13 @@
       net.sentAt[net.beatN % 64] = { n: net.beatN, t: now };
       const d = { n: net.beatN, e: net.peerBeat || 0 };
       if (!room.sendDirect({ k: 'beat', d })) room.setMine(d).catch(() => {});
+    }
+    if (!net.host && net.pendingMove && now - net.pendingMove.at > 2500) {
+      // No snapshot came back: the move may have been lost/queued.
+      // Resend it; host dedupes by card-in-hand and resyncs otherwise.
+      net.pendingMove.at = now;
+      if (!room.sendDirect({ k: 'play', d: net.pendingMove.msg }, { reliable: true }))
+        room.send('play', net.pendingMove.msg).catch(() => {});
     }
     const silent = now - net.lastSeen;
     if (silent > GIVE_UP_AFTER) return leftAlone('Your rival lost the connection or closed the game.');
