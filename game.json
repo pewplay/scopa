@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Scopa",
-  "description": "Match or add up card values to capture and sweep the table in Scopa, the classic Italian card game. Play the computer or a friend online, free.",
-  "about": "Scopa is the classic Italian card game for two, played with a 40-card Italian deck of coins, cups, swords and clubs. Play a card from your hand to take a table card of the same value, or a group of cards that add up to it. Clear the whole table and you score a scopa.\n\nAt the end of each round you earn points for the most cards, the most coins, the seven of coins (the settebello) and the best primiera, plus one point for every scopa. The first player to 11 (or 21) wins the match. Every card is drawn in a clean Italian style on a green tavern table with a wooden rim; the scoreboard at the top shows the match total, captured cards and scope for both sides, and the table follows the light or dark theme of the site.\n\nPlay against the computer on Easy or Normal, or go online: create a match and share the code with a friend, or join a quick match with someone who is waiting. There is no chat, just cards — a small ping readout sits bottom-left so you can see the connection.",
-  "howToPlay": "On your turn tap a card from your hand. If a table card has the same value you must take it; otherwise you can take table cards that add up to your card. When more than one capture is possible, tap the table cards you want. Clearing the table is a scopa. Points go to most cards, most coins, the seven of coins and the best primiera, plus every scopa. First to 11 wins (or 21, if you pick the longer match against the computer).",
+  "seoTitle": "Scopa: Italian Card Game Online, 2 Player Free",
+  "description": "Scopa is a free online Italian card game: capture cards by matching or adding values and sweep the table, against the computer or a friend.",
+  "about": "Scopa is the classic Italian card game for two, played with a 40-card Italian deck of coins, cups, swords and clubs. Play a card from your hand to take a table card of the same value, or a group of cards that add up to it. Clear the whole table and you score a scopa.\n\nAt the end of each round you earn points for the most cards, the most coins, the seven of coins (the settebello) and the best primiera, plus one point for every scopa. The first player to 11 (or 21) wins the match. Every card is drawn in a clean Italian style on a green tavern table with a wooden rim; the scoreboard at the top shows the match total, captured cards and scope for both sides.\n\nPlay against the computer on Easy or Normal, or go online: create a match and share the code with a friend, or join a quick match with someone who is waiting. There is no chat, just cards.",
+  "howToPlay": "Scopa is an Italian card game for two, played with a 40-card deck, where the goal is to capture cards and reach the target score first. On your turn, tap a card from your hand. If a table card has the same value you must take it; otherwise, you can take table cards that add up to your card. When several captures are possible, tap the cards you want. Clearing the table scores a scopa.\n\nAt the end of each round, points go to the most cards, the most coins, the seven of coins and the best primiera, plus one for every scopa. The first to 11 wins, or 21 if you choose the longer match against the computer. Play the computer on Easy or Normal, or play online.",
   "controls": [
     {
       "input": "Tap / click a card",
@@ -33,6 +34,14 @@
     "Count the cards already played to guess what your opponent can still capture."
   ],
   "faq": [
+    {
+      "question": "How do you play Scopa?",
+      "answer": "Use one card from your hand to capture a table card of equal value or several that add up to it. Collect coins and sevens, sweep the table when you can, and total the points after each round."
+    },
+    {
+      "question": "How many cards are in a Scopa deck?",
+      "answer": "This game uses a 40-card Italian deck with four suits: coins, cups, swords and clubs. The seven of coins, called the settebello, earns a point of its own."
+    },
     {
       "question": "Is Scopa free to play?",
       "answer": "Yes. Scopa is free and runs in your browser, with no download or sign-up."
